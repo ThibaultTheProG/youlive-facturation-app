@@ -12,10 +12,12 @@ import { useEffect, useState, useCallback } from "react";
 import { User, Facture } from "@/lib/types";
 import { getFactures } from "@/backend/gestionFactures";
 import Popin from "./popin";
+import NumeroDialog from "./numeroDialog";
 import {
   Eye,
   FileSearch,
   HandCoins,
+  Hash,
   Receipt,
   Search,
   Send,
@@ -52,6 +54,16 @@ function raisonEnvoiImpossible(f: Facture): string | null {
     return "Numéro de facture manquant : il doit d'abord être attribué";
   return null;
 }
+
+/** Le numéro d'une facture envoyée ou payée est figé, ou null s'il est libre. */
+function raisonNumeroFige(f: Facture): string | null {
+  if (f.statut_paiement === "payé") return "Facture déjà payée";
+  if (f.statut_envoi === "envoyée") return "Facture déjà envoyée";
+  return null;
+}
+
+const libelleNumero = (f: Facture) =>
+  f.numero ? "Modifier le numéro" : "Attribuer un numéro";
 
 function BoutonIcone({
   libelle,
@@ -99,6 +111,9 @@ export default function TableauFactures({ user }: { user: User }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedFacture, setSelectedFacture] = useState<Facture | null>(null);
   const [actionType, setActionType] = useState<"voir" | "envoyer" | null>(null);
+  const [factureANumeroter, setFactureANumeroter] = useState<Facture | null>(
+    null,
+  );
   const [typeFilter, setTypeFilter] = useState<string>("tous");
   const [dateFilter, setDateFilter] = useState<string>("tous");
   const [mandatSearch, setMandatSearch] = useState<string>("");
@@ -467,6 +482,15 @@ export default function TableauFactures({ user }: { user: User }) {
                   <PastillePaiement statut={facture.statut_paiement} />
                   <PastilleEnvoi statut={facture.statut_envoi} />
                 </div>
+                {raisonNumeroFige(facture) === null && (
+                  <button
+                    type="button"
+                    onClick={() => setFactureANumeroter(facture)}
+                    className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 outline-none hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-[#E07C24]/60"
+                  >
+                    <Hash className="h-4 w-4" /> {libelleNumero(facture)}
+                  </button>
+                )}
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -600,6 +624,14 @@ export default function TableauFactures({ user }: { user: User }) {
                     <TableCell className="px-3 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <BoutonIcone
+                          libelle={
+                            raisonNumeroFige(facture) ?? libelleNumero(facture)
+                          }
+                          icone={Hash}
+                          desactive={raisonNumeroFige(facture) !== null}
+                          onClick={() => setFactureANumeroter(facture)}
+                        />
+                        <BoutonIcone
                           libelle="Voir le PDF"
                           icone={Eye}
                           onClick={() => ouvrir(facture, "voir")}
@@ -641,6 +673,14 @@ export default function TableauFactures({ user }: { user: User }) {
           onSuivant={() => setCurrentPage((prev) => prev + 1)}
         />
       </div>
+
+      {factureANumeroter && (
+        <NumeroDialog
+          facture={factureANumeroter}
+          onClose={() => setFactureANumeroter(null)}
+          onSaved={loadFactures}
+        />
+      )}
 
       {selectedFacture && (
         <Popin
