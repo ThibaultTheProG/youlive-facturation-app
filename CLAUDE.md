@@ -19,7 +19,7 @@ npx prisma generate       # Regenerate Prisma client after schema changes
 npx prisma studio         # Open Prisma Studio GUI
 ```
 
-Tests : `pnpm test` (`node --test`), aujourd'hui limité à `src/utils/decoupageSeuil.test.ts`.
+Tests : `pnpm test` (`node --test`), limité à `src/utils/decoupageSeuil.test.ts` et `src/utils/clotureCA.test.ts`.
 
 ## Travailler en préproduction
 
@@ -290,6 +290,12 @@ qu'un cron comptant les annulées comme traitées ne recréerait jamais — ceux
 Annual CA is tracked in `historique_ca_annuel` (source of truth) and cached in `utilisateurs.chiffre_affaires`. See `src/utils/historiqueCA.ts`.
 
 **CA recomputation (idempotent, not incremental):** On each `/api/contrats` sync, `historique_ca_annuel.chiffre_affaires` is **recomputed by SUM** (set, not incremented) as the total of `honoraires_agent` of all type-9 entries of the conseiller for the contract year, via `recomputeCAForYear`. This is idempotent: it self-heals when Apimo revises an amount or when a relation was previously missed, and it never double-counts across runs. `recomputeCAForYear` skips any year already closed (`date_cloture` set), recomputes `retrocession_finale`, and syncs the `utilisateurs` cache only for the current year. The old incremental `updateCACurrentYear` is no longer used by the sync.
+
+**Année du CA et clôture** (depuis le 07/12/2026) : l'année d'une vente est celle de la signature
+de l'acte (`contract_at`). Au 1er janvier, `initialiserAnnee` ouvre la nouvelle année et fige sur
+l'année N-1 le contrat et l'auto-parrainage ; N-1 reste recalculée jusqu'à la date limite réglée
+par l'admin sur `/admin/synchronisations` (table `parametres`, 31 janvier par défaut), puis
+`cloturerAnneePrecedente` la fige en fin de `/api/contrats`. Règles pures : `src/utils/clotureCA.ts`.
 
 **vat / vat_rate = 0 are valid:** In `/api/contrats`, an entry is imported when `id`, `user`, and `amount` are present. `vat`/`vat_rate` of `0` (conseillers not subject to VAT) are valid and must NOT be rejected — otherwise the relation is never created and its CA is silently lost.
 

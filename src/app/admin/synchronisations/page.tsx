@@ -2,6 +2,7 @@
 
 import { useAuth } from "../../context/authContext";
 import PanneauSync from "./_components/PanneauSync";
+import ClotureCA from "./_components/ClotureCA";
 import { RefreshCw } from "lucide-react";
 
 export default function Synchronisations() {
@@ -38,6 +39,7 @@ export default function Synchronisations() {
             <p className="text-sm text-gray-500 mt-0.5">Lancez les synchronisations avec Apimo et consultez l&apos;historique des passages</p>
           </div>
         </div>
+        <ClotureCA />
         <PanneauSync />
       </div>
     </div>

@@ -1,6 +1,7 @@
 import prisma from "@/lib/db";
 import { calculRetrocession } from "./calculs";
 import { round2 } from "./decoupageSeuil";
+import { profilDeCalcul } from "./clotureCA";
 import { avecAuteurUtilisateur, SOURCES_UTILISATEUR } from "./utilisateursHistorique";
 
 /**
@@ -63,7 +64,8 @@ export async function getHistoriqueForYear(userId: number, year: number) {
  * Recalcule la rétrocession finale et synchronise le cache `utilisateurs`
  * uniquement pour l'année en cours.
  *
- * Une année déjà clôturée (date_cloture renseignée) n'est jamais réécrite.
+ * Une année déjà clôturée (date_cloture renseignée) n'est jamais réécrite ;
+ * une année passée encore ouverte garde son contrat figé au 1er janvier.
  * Retourne null si l'année est clôturée (recalcul ignoré).
  */
 export async function recomputeCAForYear(
@@ -91,7 +93,7 @@ export async function recomputeCAForYear(
   // Ne pas réécrire une année déjà clôturée (figée par le reset annuel)
   const existing = await prismaClient.historique_ca_annuel.findUnique({
     where: { user_id_annee: { user_id: userId, annee: year } },
-    select: { date_cloture: true }
+    select: { date_cloture: true, typecontrat: true, auto_parrain: true }
   });
 
   if (existing?.date_cloture) {
@@ -102,10 +104,11 @@ export async function recomputeCAForYear(
   // type 103999.98000000001 accumulés en sommant les honoraires).
   const totalCA = round2(totalHonoraires);
 
+  const profil = profilDeCalcul(year, currentYear, existing, user);
   const newRetrocession = calculRetrocession(
-    user.typecontrat || "",
+    profil.typecontrat || "",
     totalCA,
-    user.auto_parrain || undefined
+    profil.auto_parrain || undefined
   );
 
   await prismaClient.historique_ca_annuel.upsert({

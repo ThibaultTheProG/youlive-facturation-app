@@ -1,4 +1,7 @@
 import prisma from "@/lib/db";
+import type { Prisma } from "@prisma/client";
+import { anneeACloturer, type DateLimite } from "./clotureCA";
+import { lireDateLimite } from "@/lib/dateLimiteCloture";
 import { calculRetrocession } from "./calculs";
 import { SOURCES_UTILISATEUR } from "./utilisateursHistorique";
 
@@ -25,86 +28,8 @@ export async function checkAndResetYearIfNeeded(): Promise<boolean> {
   console.log(`🔄 Réinitialisation annuelle détectée pour ${currentYear}`);
 
   try {
-    await prisma.$transaction(async (tx) => {
-      const previousYear = currentYear - 1;
-
-      // 1. Clôturer l'année précédente
-      const previousYearRecords = await tx.historique_ca_annuel.findMany({
-        where: {
-          annee: previousYear,
-          date_cloture: null
-        }
-      });
-
-      if (previousYearRecords.length > 0) {
-        console.log(`📦 Clôture de ${previousYearRecords.length} enregistrements ${previousYear}`);
-
-        await tx.historique_ca_annuel.updateMany({
-          where: {
-            annee: previousYear,
-            date_cloture: null
-          },
-          data: {
-            date_cloture: new Date(`${currentYear}-01-01T00:00:00Z`)
-          }
-        });
-      }
-
-      // 2. Créer des enregistrements vides pour la nouvelle année
-      const usersWithHistory = await tx.historique_ca_annuel.findMany({
-        where: { annee: previousYear },
-        distinct: ['user_id'],
-        select: {
-          user_id: true,
-          utilisateurs: {
-            select: {
-              typecontrat: true,
-              auto_parrain: true
-            }
-          }
-        }
-      });
-
-      console.log(`📊 Création de ${usersWithHistory.length} enregistrements ${currentYear}`);
-
-      for (const userHistory of usersWithHistory) {
-        await tx.historique_ca_annuel.create({
-          data: {
-            user_id: userHistory.user_id,
-            annee: currentYear,
-            chiffre_affaires: 0,
-            retrocession_finale: 0,
-            typecontrat: userHistory.utilisateurs.typecontrat,
-            auto_parrain: userHistory.utilisateurs.auto_parrain,
-            date_cloture: null
-          }
-        });
-      }
-
-      // Signature des écritures sur `utilisateurs` pour `utilisateurs_historique`
-      await tx.$queryRaw`SELECT set_config('app.utilisateur_auteur', '', true), set_config('app.utilisateur_source', ${SOURCES_UTILISATEUR.reinitialisationCA}, true)`;
-
-      // 3. Réinitialiser les CA dans utilisateurs
-      await tx.utilisateurs.updateMany({
-        where: {
-          id: { in: usersWithHistory.map(u => u.user_id) }
-        },
-        data: { chiffre_affaires: 0 }
-      });
-
-      // 4. Recalculer les rétrocessions (retour au taux de base)
-      for (const userHistory of usersWithHistory) {
-        const baseRetrocession = calculRetrocession(
-          userHistory.utilisateurs.typecontrat || "",
-          0,
-          userHistory.utilisateurs.auto_parrain || undefined
-        );
-
-        await tx.utilisateurs.update({
-          where: { id: userHistory.user_id },
-          data: { retrocession: baseRetrocession }
-        });
-      }
+    await prisma.$transaction((tx) => initialiserAnnee(tx, currentYear), {
+      timeout: 30_000,
     });
 
     console.log(`✅ Réinitialisation annuelle terminée pour ${currentYear}`);
@@ -114,4 +39,88 @@ export async function checkAndResetYearIfNeeded(): Promise<boolean> {
     console.error("❌ Erreur lors de la réinitialisation annuelle:", error);
     throw error;
   }
+}
+
+/**
+ * Ouvre l'année `annee` : CA à zéro et rétrocession au taux de base. L'année
+ * précédente reste ouverte (voir `cloturerAnneePrecedente`) ; son contrat et
+ * son auto-parrainage sont figés ici, dans leur état de fin d'année.
+ */
+export async function initialiserAnnee(
+  tx: Prisma.TransactionClient,
+  annee: number
+): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE historique_ca_annuel h
+    SET typecontrat = u.typecontrat, auto_parrain = u.auto_parrain
+    FROM utilisateurs u
+    WHERE u.id = h.user_id AND h.annee = ${annee - 1} AND h.date_cloture IS NULL`;
+
+  const usersWithHistory = await tx.historique_ca_annuel.findMany({
+    where: { annee: annee - 1 },
+    distinct: ['user_id'],
+    select: {
+      user_id: true,
+      utilisateurs: {
+        select: {
+          typecontrat: true,
+          auto_parrain: true
+        }
+      }
+    }
+  });
+
+  console.log(`📊 Création de ${usersWithHistory.length} enregistrements ${annee}`);
+
+  await tx.historique_ca_annuel.createMany({
+    data: usersWithHistory.map((u) => ({
+      user_id: u.user_id,
+      annee,
+      chiffre_affaires: 0,
+      retrocession_finale: 0,
+      typecontrat: u.utilisateurs.typecontrat,
+      auto_parrain: u.utilisateurs.auto_parrain
+    }))
+  });
+
+  // Signature des écritures sur `utilisateurs` pour `utilisateurs_historique`
+  await tx.$queryRaw`SELECT set_config('app.utilisateur_auteur', '', true), set_config('app.utilisateur_source', ${SOURCES_UTILISATEUR.reinitialisationCA}, true)`;
+
+  // CA à zéro et retour au taux de base, en une écriture par taux
+  const idsParTaux = new Map<number, number[]>();
+  for (const u of usersWithHistory) {
+    const taux = calculRetrocession(
+      u.utilisateurs.typecontrat || "",
+      0,
+      u.utilisateurs.auto_parrain || undefined
+    );
+    idsParTaux.set(taux, [...(idsParTaux.get(taux) ?? []), u.user_id]);
+  }
+  for (const [retrocession, ids] of idsParTaux) {
+    await tx.utilisateurs.updateMany({
+      where: { id: { in: ids } },
+      data: { chiffre_affaires: 0, retrocession }
+    });
+  }
+}
+
+/**
+ * Fige l'année précédente une fois la date limite passée. À appeler APRÈS le
+ * recalcul du CA, pour que le passage suivant la limite prenne les validations
+ * du dernier jour.
+ */
+export async function cloturerAnneePrecedente(
+  maintenant = new Date(),
+  client: Prisma.TransactionClient = prisma,
+  limite?: DateLimite
+): Promise<number> {
+  const annee = anneeACloturer(maintenant, limite ?? (await lireDateLimite()));
+  if (annee === null) return 0;
+
+  const { count } = await client.historique_ca_annuel.updateMany({
+    where: { annee, date_cloture: null },
+    data: { date_cloture: maintenant }
+  });
+  if (count) console.log(`📦 Clôture de ${count} enregistrements ${annee}`);
+  return count;
 }
