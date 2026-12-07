@@ -223,6 +223,11 @@ export default function Documentation() {
                 Le chiffre d’affaires est le total des honoraires HT de l’année civile : il repart de zéro chaque année.
                 Il est recalculé chaque nuit à partir d’Apimo.
               </p>
+              <p>
+                Une vente compte dans l’année de <strong>signature de l’acte authentique</strong>, même validée plus tard.
+                L’année précédente reste donc mise à jour jusqu’au 31 janvier inclus. Cette date se règle dans{" "}
+                <Ui>Synchronisations</Ui>, en haut de la page.
+              </p>
 
               <SousTitre>Quand une vente fait franchir 70 000 €</SousTitre>
               <p>

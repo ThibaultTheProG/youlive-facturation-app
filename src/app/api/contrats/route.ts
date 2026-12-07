@@ -1,7 +1,8 @@
 import prisma from "@/lib/db";
 import { Contract, Entries } from "@/lib/types";
 import { NextResponse } from "next/server";
-import { checkAndResetYearIfNeeded } from "@/utils/resetCAYear";
+import { checkAndResetYearIfNeeded, cloturerAnneePrecedente } from "@/utils/resetCAYear";
+import { profilDeCalcul } from "@/utils/clotureCA";
 import { recomputeCAForYear } from "@/utils/historiqueCA";
 import { calculRetrocession } from "@/utils/calculs";
 import { round2, SEUIL_CA } from "@/utils/decoupageSeuil";
@@ -122,6 +123,8 @@ async function synchroniser(journal: JournalSync) {
             chiffre_affaires: true,
             retrocession_finale: true,
             date_cloture: true,
+            typecontrat: true,
+            auto_parrain: true,
             email_club99_envoye_le: true,
           },
         }),
@@ -372,10 +375,11 @@ async function synchroniser(journal: JournalSync) {
       const utilisateur = usersParId.get(acc.userId);
       if (!utilisateur) return false;
 
+      const profil = profilDeCalcul(acc.year, currentYear, histo, utilisateur);
       const retro = calculRetrocession(
-        utilisateur.typecontrat || "",
+        profil.typecontrat || "",
         total,
-        utilisateur.auto_parrain || undefined
+        profil.auto_parrain || undefined
       );
 
       const historiqueAJour =
@@ -402,6 +406,9 @@ async function synchroniser(journal: JournalSync) {
         console.log(`⏭️ CA non recalculé pour ${label} (${year}): année clôturée`);
       }
     });
+
+    // Après le recalcul : l'année précédente se fige une fois la date limite passée.
+    await cloturerAnneePrecedente();
 
     // ---------------------------------------------------------------------
     // 6. Mail « club des 99 % » : une fois par (conseiller, année en cours),

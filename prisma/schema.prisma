@@ -274,3 +274,11 @@ model emails_destinataires {
 
   @@unique([evenement, mode, adresse], map: "emails_destinataires_unique")
 }
+
+/// Réglages tenus par l'admin. `cloture_ca` : `MM-JJ`, dernier jour d'ouverture
+/// du CA de l'année précédente (cf. `src/utils/clotureCA.ts`).
+model parametres {
+  cle        String   @id @db.VarChar(50)
+  valeur     String   @db.VarChar(255)
+  updated_at DateTime @default(now()) @db.Timestamp(6)
+}
