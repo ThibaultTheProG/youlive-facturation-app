@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import InputCustom from "@/components/uiCustom/inputCustom";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverTrigger,
@@ -8,6 +16,7 @@ import {
 } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { DayPicker } from "react-day-picker";
+import { fr } from "react-day-picker/locale";
 import "react-day-picker/style.css";
 import { Label } from "@/components/ui/label";
 
@@ -37,8 +46,13 @@ export default function Popin({
   const [apporteur, setApporteur] = useState<string>(a ?? "non");
   const [apporteurAmount, setApporteurAmount] = useState<number>(amount ?? 0);
 
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
+    setError(null);
 
     try {
       const response = await fetch(`/api/factures/${factureId}`, {
@@ -65,113 +79,135 @@ export default function Popin({
       onClose();
     } catch (error) {
       console.error("Erreur lors de l'enregistrement :", error);
+      setError("La facture n'a pas pu être enregistrée. Réessayez.");
+      setSubmitting(false);
     }
   };
 
   const currentYear = new Date().getFullYear();
 
   return (
-    <div className="fixed inset-0 bg-gray-600 bg-opacity-50 flex justify-center items-center">
-      <div className="bg-white p-6 rounded-lg shadow-lg w-96">
-        <span className="text-lg font-semibold mb-4">
-          {actionType === "voir"
-            ? "Informations à renseigner"
-            : "Envoyer la facture"}
-        </span>
-        <form onSubmit={handleSubmit}>
-          <div className="flex flex-col space-y-2 mt-4">
-            {/* Champ Numéro */}
-            <InputCustom
-              disable={false}
-              name="numero"
-              label="Numéro de la facture"
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="bg-white sm:max-w-sm">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>
+              {actionType === "voir"
+                ? "Informations à renseigner"
+                : "Envoyer la facture"}
+            </DialogTitle>
+            <DialogDescription>
+              {actionType === "voir"
+                ? "Ces informations figureront sur votre facture."
+                : "Vérifiez ces informations avant l'envoi."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-1">
+            <Label htmlFor="numero">Numéro de la facture</Label>
+            <Input
               id="numero"
-              type="text"
               value={numero}
-              onChange={(val) => setNumero(String(val))}
+              maxLength={255}
+              onChange={(e) => setNumero(e.target.value)}
             />
+          </div>
 
-            {/* Sélecteur de date */}
-            <div className="flex flex-col sapce-y-8">
-              <span className="text-sm">
-                Sélectionner une date pour votre facture :
-              </span>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-full justify-start">
-                    {dateCreation
-                      ? dateCreation.toLocaleDateString()
-                      : "Sélectionner une date"}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0 bg-white">
-                  <DayPicker
-                    mode="single"
-                    selected={dateCreation || undefined}
-                    onSelect={(date) => setDateCreation(date ?? null)}
-                    footer={
-                      dateCreation
-                        ? `Sélectionné: ${dateCreation?.toLocaleDateString()}`
-                        : "Sélectionnez une date."
-                    }
-                    classNames={{
-                      month: `p-4`,
-                      footer: `p-2`,
-                      chevron: `fill-orange-strong`,
-                      selected: `bg-orange-strong rounded-md`,
-                    }}
-                    startMonth={new Date(currentYear, 0)}
-                    endMonth={new Date(currentYear, 11)}
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
+          <div className="space-y-1">
+            <Label htmlFor="dateFacture">Date de la facture</Label>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  id="dateFacture"
+                  type="button"
+                  variant="outline"
+                  className="w-full cursor-pointer justify-start font-normal"
+                >
+                  {dateCreation
+                    ? dateCreation.toLocaleDateString("fr-FR")
+                    : "Sélectionner une date"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto bg-white p-0">
+                <DayPicker
+                  mode="single"
+                  locale={fr}
+                  defaultMonth={dateCreation ?? undefined}
+                  selected={dateCreation || undefined}
+                  onSelect={(date) => setDateCreation(date ?? null)}
+                  footer={
+                    dateCreation
+                      ? `Sélectionné: ${dateCreation.toLocaleDateString("fr-FR")}`
+                      : "Sélectionnez une date."
+                  }
+                  classNames={{
+                    month: `p-4`,
+                    footer: `p-2`,
+                    chevron: `fill-orange-strong`,
+                    selected: `bg-orange-strong rounded-md`,
+                  }}
+                  startMonth={new Date(currentYear, 0)}
+                  endMonth={new Date(currentYear, 11)}
+                />
+              </PopoverContent>
+            </Popover>
+          </div>
 
-            {/* Apporteur */}
-            <div className="flex flex-col space-y-2">
-              <span className="text-sm">{"Apporteur d'affaire ?"}</span>
-              <RadioGroup value={apporteur} onValueChange={setApporteur}>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="oui" />
-                  <Label htmlFor="oui">Oui</Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="non" />
-                  <Label htmlFor="non">Non</Label>
-                </div>
-              </RadioGroup>
-            </div>
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-medium">
+              Apporteur d&apos;affaire ?
+            </legend>
+            <RadioGroup
+              value={apporteur}
+              onValueChange={setApporteur}
+              className="flex gap-6"
+            >
+              <div className="flex items-center space-x-2">
+                <RadioGroupItem value="oui" id="apporteur-oui" />
+                <Label htmlFor="apporteur-oui">Oui</Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <RadioGroupItem value="non" id="apporteur-non" />
+                <Label htmlFor="apporteur-non">Non</Label>
+              </div>
+            </RadioGroup>
+          </fieldset>
 
-            {apporteur === "oui" && (
-              <div>
-                <InputCustom
-                  disable={false}
-                  name="apporteur_amount"
-                  label="Montant de l'apporteur"
-                  id="apporteur_amount"
+          {apporteur === "oui" && (
+            <div className="space-y-1">
+              <Label htmlFor="apporteur_amount">Montant de l&apos;apporteur</Label>
+              <Input
+                id="apporteur_amount"
                 type="number"
                 step="0.01"
                 value={apporteurAmount}
-                  onChange={(val) => setApporteurAmount(Number(val))}
-                />
-              </div>
-            )}
-
-            <div className="flex justify-end mt-4">
-              <Button
-                className="bg-gray-300 mr-2 cursor-pointer"
-                type="button"
-                onClick={onClose}
-              >
-                Annuler
-              </Button>
-              <Button className="bg-orange-strong cursor-pointer" type="submit">
-                {actionType === "voir" ? "Valider" : "Envoyer"}
-              </Button>
+                onChange={(e) => setApporteurAmount(Number(e.target.value))}
+              />
             </div>
-          </div>
+          )}
+
+          {error && <p className="text-sm text-red-600">{error}</p>}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={submitting}
+              className="cursor-pointer"
+            >
+              Annuler
+            </Button>
+            <Button
+              type="submit"
+              disabled={submitting}
+              className="cursor-pointer bg-orange-strong"
+            >
+              {actionType === "voir" ? "Voir le PDF" : "Envoyer"}
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
