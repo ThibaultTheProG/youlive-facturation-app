@@ -186,7 +186,7 @@ export default function Documentation() {
                   },
                   {
                     titre: "Le conseiller l’envoie",
-                    texte: "Le bouton d’envoi n’est disponible qu’une fois le numéro renseigné. L’administration reçoit alors un email avec le lien vers la facture, qui passe à « Envoyée ».",
+                    texte: "Le bouton d’envoi n’est disponible qu’une fois le numéro renseigné. L’administration reçoit alors un email avec la facture en PDF et un lien vers elle, et la facture passe à « Envoyée ».",
                   },
                   {
                     titre: "Vous la réglez et la marquez payée",

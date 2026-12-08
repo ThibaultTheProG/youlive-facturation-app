@@ -1,5 +1,3 @@
-"use client";
-
 import { Text } from "@react-pdf/renderer";
 import { FactureDetaillee } from "@/lib/types";
 

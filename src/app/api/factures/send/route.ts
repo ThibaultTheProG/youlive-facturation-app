@@ -6,6 +6,8 @@ import { requireSelfOrAdmin } from "@/lib/apiAuth";
 import { destinataires, sujet, baseUrl } from "@/lib/environnement";
 import { adressesPour } from "@/lib/emailsConfiguration";
 import { envoyerEmail } from "@/lib/email";
+import { chargerFactureDetaillee } from "@/lib/factureDetaillee";
+import { genererPdfFacture, nomFichierFacture } from "@/lib/pdfFacture";
 
 export async function POST(req: Request) {
   try {
@@ -32,6 +34,11 @@ export async function POST(req: Request) {
 
     if (facture.en_vigueur !== true) {
       return NextResponse.json({ error: "Cette facture est annulée" }, { status: 409 });
+    }
+
+    // Le PDF joint part en compta : jamais sans numéro.
+    if (!facture.numero?.trim()) {
+      return NextResponse.json({ error: "Attribuez d'abord un numéro à la facture" }, { status: 409 });
     }
 
     // Générer l'URL de la facture
@@ -79,6 +86,15 @@ export async function POST(req: Request) {
     const principaux = await adressesPour("facture_admin", "a");
     const copies = await adressesPour("facture_admin", "cc");
 
+    // La compta (Pennylane, en copie) ne lit que les pièces jointes. Généré
+    // avant l'envoi : en cas d'échec, rien ne part et la facture reste « non
+    // envoyée », plutôt que d'arriver à l'administration sans son PDF.
+    const detail = await chargerFactureDetaillee(facture.id);
+    if (!detail) {
+      return NextResponse.json({ error: "Facture introuvable" }, { status: 404 });
+    }
+    const pdf = await genererPdfFacture(detail.facture);
+
     // Configuration de l'email
     const mailOptions = {
       from: `"Application facturation" <${process.env.SMTP_FROM_EMAIL}>`,
@@ -89,6 +105,13 @@ export async function POST(req: Request) {
       subject: sujet(subject, [...principaux, ...copies]),
       text,
       html,
+      attachments: [
+        {
+          filename: nomFichierFacture(facture.numero),
+          content: pdf,
+          contentType: "application/pdf",
+        },
+      ],
     };
 
     // Envoi de l'email
