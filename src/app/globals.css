@@ -120,3 +120,23 @@
     @apply bg-background text-foreground;
   }
 }
+/* Envoi d'une facture (pop-up de l'espace conseiller) : l'avion flotte, puis
+   s'envole et laisse place à la coche. */
+@keyframes envoi-flotte {
+  50% { transform: translate(6px, -8px); }
+}
+@keyframes envoi-part {
+  to { transform: translate(180px, -100px) scale(0.6); opacity: 0; }
+}
+@keyframes envoi-coche {
+  from { transform: scale(0.4); opacity: 0; }
+}
+.envoi-flotte { animation: envoi-flotte 1.2s ease-in-out infinite; }
+.envoi-part { animation: envoi-part 0.6s ease-in forwards; }
+.envoi-coche { animation: envoi-coche 0.35s ease-out 0.5s both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .envoi-flotte,
+  .envoi-coche { animation: none; }
+  .envoi-part { display: none; }
+}
