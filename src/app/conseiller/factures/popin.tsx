@@ -132,7 +132,7 @@ export default function Popin({
             </DialogTitle>
             <DialogDescription className="mt-2 text-center">
               {envoi === "encours"
-                ? "Préparation du PDF."
+                ? "Cela prend quelques secondes."
                 : "Elle est partie à l'administration."}
             </DialogDescription>
           </div>
