@@ -24,7 +24,6 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { toast } from "react-hot-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EnTeteTriable, ENTETE_COLONNE } from "@/components/uiCustom/enTeteTriable";
 import { TuileStat } from "@/components/uiCustom/tuileStat";
@@ -318,8 +317,8 @@ export default function TableauFactures({ user }: { user: User }) {
     loadFactures();
   }, [loadFactures]);
 
-  const sendFacture = async (factureId: number) => {
-    const toastId = toast.loading("Envoi de la facture en cours...");
+  /** Renvoie le message d'erreur à afficher dans la fenêtre, ou `null`. */
+  const sendFacture = async (factureId: number): Promise<string | null> => {
     try {
       const response = await fetch("/api/factures/send", {
         method: "POST",
@@ -327,16 +326,16 @@ export default function TableauFactures({ user }: { user: User }) {
         headers: { "Content-Type": "application/json" },
       });
 
-      const data = await response.json();
-      if (response.ok) {
-        toast.success("Facture envoyée avec succès !", { id: toastId });
-        loadFactures();
-      } else {
-        toast.error(`Erreur : ${data.error}`, { id: toastId });
+      if (!response.ok) {
+        const data = await response.json();
+        return data.error || "La facture n'a pas pu être envoyée.";
       }
+
+      loadFactures();
+      return null;
     } catch (error) {
       console.error("Erreur lors de l'envoi de la facture :", error);
-      toast.error("Erreur lors de l'envoi de la facture.", { id: toastId });
+      return "La facture n'a pas pu être envoyée. Réessayez.";
     }
   };
 
@@ -690,13 +689,7 @@ export default function TableauFactures({ user }: { user: User }) {
           a={selectedFacture.apporteur}
           amount={selectedFacture.apporteur_amount}
           actionType={actionType}
-          onValidate={() => {
-            if (actionType === "envoyer") {
-              sendFacture(selectedFacture.id);
-            }
-            setSelectedFacture(null);
-            setActionType(null);
-          }}
+          onEnvoyer={() => sendFacture(selectedFacture.id)}
           onClose={() => {
             setSelectedFacture(null);
             setActionType(null);

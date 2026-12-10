@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
+import { CircleCheck, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,7 +29,7 @@ export default function Popin({
   a,
   amount,
   onClose,
-  onValidate, // Ajout de la prop pour valider l'envoi de la facture
+  onEnvoyer,
 }: {
   factureId: number;
   n: string;
@@ -37,7 +38,8 @@ export default function Popin({
   a: string;
   amount: number;
   onClose: () => void;
-  onValidate: () => void;
+  /** Envoie la facture ; renvoie le message d'erreur, ou `null` si elle est partie. */
+  onEnvoyer: () => Promise<string | null>;
 }) {
   const [numero, setNumero] = useState(n ?? "");
   const [dateCreation, setDateCreation] = useState<Date | null>(
@@ -48,6 +50,15 @@ export default function Popin({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [envoi, setEnvoi] = useState<"saisie" | "encours" | "envoyee">("saisie");
+
+  // La fenêtre reste le temps de l'envol et de la coche, puis se ferme seule.
+  const fermer = useEffectEvent(onClose);
+  useEffect(() => {
+    if (envoi !== "envoyee") return;
+    const minuteur = setTimeout(() => fermer(), 2200);
+    return () => clearTimeout(minuteur);
+  }, [envoi]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,11 +82,19 @@ export default function Popin({
       }
 
       if (actionType === "envoyer") {
-        onValidate(); // Déclenche l'envoi de la facture
-      } else {
-        window.open(`/factures/${factureId}/pdf`, "_blank");
+        setEnvoi("encours");
+        const echec = await onEnvoyer();
+        if (echec) {
+          setEnvoi("saisie");
+          setError(echec);
+          setSubmitting(false);
+          return;
+        }
+        setEnvoi("envoyee");
+        return;
       }
 
+      window.open(`/factures/${factureId}/pdf`, "_blank");
       onClose();
     } catch (error) {
       console.error("Erreur lors de l'enregistrement :", error);
@@ -87,8 +106,37 @@ export default function Popin({
   const currentYear = new Date().getFullYear();
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="bg-white sm:max-w-sm">
+    // Pendant l'envoi, la fenêtre ne se ferme pas : l'utilisateur en perdrait le résultat.
+    <Dialog
+      open
+      onOpenChange={(open) => !open && envoi !== "encours" && onClose()}
+    >
+      <DialogContent
+        className={`bg-white sm:max-w-sm ${envoi === "encours" ? "[&>button:last-child]:hidden" : ""}`}
+      >
+        {envoi !== "saisie" ? (
+          <div className="py-4 text-center" aria-live="polite">
+            <div
+              className="relative mx-auto mb-4 h-24 w-full overflow-hidden"
+              aria-hidden="true"
+            >
+              <Send
+                className={`absolute inset-0 m-auto h-12 w-12 text-[#E07C24] ${envoi === "encours" ? "envoi-flotte" : "envoi-part"}`}
+              />
+              {envoi === "envoyee" && (
+                <CircleCheck className="envoi-coche absolute inset-0 m-auto h-14 w-14 text-green-600" />
+              )}
+            </div>
+            <DialogTitle className="text-center">
+              {envoi === "encours" ? "Envoi en cours…" : "Facture envoyée"}
+            </DialogTitle>
+            <DialogDescription className="mt-2 text-center">
+              {envoi === "encours"
+                ? "Préparation du PDF."
+                : "Elle est partie à l'administration."}
+            </DialogDescription>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>
@@ -207,6 +255,7 @@ export default function Popin({
             </Button>
           </DialogFooter>
         </form>
+        )}
       </DialogContent>
     </Dialog>
   );
