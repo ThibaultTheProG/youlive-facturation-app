@@ -130,6 +130,10 @@ par `genererPdfFacture` (`src/lib/pdfFacture.tsx`) avec les modèles de la visio
 tournent donc aussi côté serveur : pas de `"use client"`, pas d'API navigateur, et toute date formatée
 avec `"fr-FR"` et `timeZone`. La route refuse une facture sans numéro, et rien ne part si le PDF échoue.
 
+**Export de l'historique** : `GET /api/factures/export-pdf?depuis=AAAA-MM-JJ&jusqu=…` (admin) rend un
+zip des PDF des factures et avoirs envoyés, classés par mois, avec un récapitulatif. La période porte
+sur la date de facture : `factures.date_envoi` n'est remplie que depuis le 14/12/2026.
+
 ## Mémoire commune : le vault Youlive
 
 Les trois projets Youlive (facturation, avis de valeur, dashboard) partagent un vault Obsidian,
