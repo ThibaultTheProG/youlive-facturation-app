@@ -120,7 +120,7 @@ export async function POST(req: Request) {
     // Marquer la facture comme envoyée uniquement si l'email est bien parti
     await prisma.factures.update({
       where: { id: factureId },
-      data: { statut_envoi: 'envoyée' }
+      data: { statut_envoi: 'envoyée', date_envoi: new Date() }
     });
 
     return NextResponse.json({ message: "Email envoyé avec succès" }, { status: 200 });
