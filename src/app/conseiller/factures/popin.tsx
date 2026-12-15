@@ -21,6 +21,13 @@ import { fr } from "react-day-picker/locale";
 import "react-day-picker/style.css";
 import { Label } from "@/components/ui/label";
 
+/** Ce que le conseiller envoie : le libellé de la fenêtre en dépend. */
+const NATURES = {
+  facture: { envoyer: "Envoyer la facture", titre: "Facture envoyée", partie: "Elle est partie à l'administration." },
+  avoir: { envoyer: "Envoyer l'avoir", titre: "Avoir envoyé", partie: "Il est parti à l'administration." },
+  ajustement: { envoyer: "Envoyer l'ajustement", titre: "Ajustement envoyé", partie: "Il est parti à l'administration." },
+} as const;
+
 export default function Popin({
   factureId,
   n,
@@ -28,6 +35,8 @@ export default function Popin({
   actionType,
   a,
   amount,
+  type,
+  retrocession,
   onClose,
   onEnvoyer,
 }: {
@@ -37,10 +46,16 @@ export default function Popin({
   actionType: string | null;
   a: string;
   amount: number;
+  type: string;
+  retrocession: number | string;
   onClose: () => void;
   /** Envoie la facture ; renvoie le message d'erreur, ou `null` si elle est partie. */
   onEnvoyer: () => Promise<string | null>;
 }) {
+  // Un avoir et un ajustement sont le même type en base : le signe les distingue.
+  const nature =
+    type !== "avoir" ? NATURES.facture : Number(retrocession) < 0 ? NATURES.avoir : NATURES.ajustement;
+
   const [numero, setNumero] = useState(n ?? "");
   const [dateCreation, setDateCreation] = useState<Date | null>(
     date ? new Date(date) : null
@@ -128,12 +143,12 @@ export default function Popin({
               )}
             </div>
             <DialogTitle className="text-center">
-              {envoi === "encours" ? "Envoi en cours…" : "Facture envoyée"}
+              {envoi === "encours" ? "Envoi en cours…" : nature.titre}
             </DialogTitle>
             <DialogDescription className="mt-2 text-center">
               {envoi === "encours"
                 ? "Cela prend quelques secondes."
-                : "Elle est partie à l'administration."}
+                : nature.partie}
             </DialogDescription>
           </div>
         ) : (
@@ -142,7 +157,7 @@ export default function Popin({
             <DialogTitle>
               {actionType === "voir"
                 ? "Informations à renseigner"
-                : "Envoyer la facture"}
+                : nature.envoyer}
             </DialogTitle>
             <DialogDescription>
               {actionType === "voir"
