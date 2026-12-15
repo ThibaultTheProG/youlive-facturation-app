@@ -688,6 +688,8 @@ export default function TableauFactures({ user }: { user: User }) {
           date={selectedFacture.created_at}
           a={selectedFacture.apporteur}
           amount={selectedFacture.apporteur_amount}
+          type={selectedFacture.type}
+          retrocession={selectedFacture.retrocession}
           actionType={actionType}
           onEnvoyer={() => sendFacture(selectedFacture.id)}
           onClose={() => {

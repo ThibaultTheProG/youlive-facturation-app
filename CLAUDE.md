@@ -124,6 +124,16 @@ migration l'a pré-rempli pour ceux déjà au-dessus du seuil, d'où aucun envoi
 `JWT_SECRET` et `CRON_SECRET` **doivent différer entre staging et production** : partagés, un
 cookie `authToken` ou un jeton `set-password` émis par staging serait valide en production.
 
+**PDF joint à `/api/factures/send`** : la facture part en pièce jointe (la compta la collecte), générée
+par `genererPdfFacture` (`src/lib/pdfFacture.tsx`) avec les modèles de la visionneuse, à partir de
+`chargerFactureDetaillee` (`src/lib/factureDetaillee.ts`). Les modèles de `src/app/factures/[id]/pdf/`
+tournent donc aussi côté serveur : pas de `"use client"`, pas d'API navigateur, et toute date formatée
+avec `"fr-FR"` et `timeZone`. La route refuse une facture sans numéro, et rien ne part si le PDF échoue.
+
+**Export de l'historique** : `GET /api/factures/export-pdf?depuis=AAAA-MM-JJ&jusqu=…` (admin) rend un
+zip des PDF des factures et avoirs envoyés, classés par mois, avec un récapitulatif. La période porte
+sur la date de facture : `factures.date_envoi` n'est remplie que depuis le 14/12/2026.
+
 ## Mémoire commune : le vault Youlive
 
 Les trois projets Youlive (facturation, avis de valeur, dashboard) partagent un vault Obsidian,

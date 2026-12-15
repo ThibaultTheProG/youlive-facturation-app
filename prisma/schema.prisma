@@ -60,6 +60,8 @@ model factures {
   apporteur_amount   Decimal?            @db.Decimal(10, 2)
   added_at           DateTime?           @db.Timestamp(6)
   statut_envoi       String?             @default("non envoyée") @db.VarChar(50)
+  /// Envoi à l'administration (UTC). `NULL` = non envoyée, ou envoyée avant que la date soit enregistrée.
+  date_envoi         DateTime?           @db.Timestamp(6)
   montant_honoraires Decimal?            @db.Decimal(10, 2)
   taux_retrocession  Decimal?            @db.Decimal(5, 2)
   tranche            String?             @db.VarChar(20)

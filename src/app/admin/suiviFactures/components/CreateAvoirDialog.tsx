@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import useSWR from "swr";
 import {
   Dialog,
@@ -17,6 +17,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Check, ChevronsUpDown } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -34,6 +49,28 @@ interface ConseillerLite {
   siren_facture: string | null;
   siren?: string;
 }
+
+const nomAffiche = (c: ConseillerLite) =>
+  `${c.nom ?? ""} ${c.prenom ?? ""}`.trim();
+
+/** Minuscules sans accents : « elise » trouve « Élise ». */
+const normaliser = (texte: string) =>
+  texte
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+/**
+ * Filtre de la recherche : chaque mot saisi doit figurer dans le nom, quel que
+ * soit l'ordre (« eric beau » comme « beauvois eric »). Le score de cmdk range
+ * les noms qui commencent par la saisie avant les autres.
+ */
+const filtrerConseiller = (valeur: string, recherche: string) => {
+  const nom = normaliser(valeur);
+  const mots = normaliser(recherche).split(/\s+/).filter(Boolean);
+  if (!mots.every((mot) => nom.includes(mot))) return 0;
+  return nom.startsWith(mots[0]) ? 1 : 0.5;
+};
 
 type ObjetAvoir = "commission" | "recrutement";
 
@@ -63,14 +100,23 @@ export default function CreateAvoirDialog({
   const [objet, setObjet] = useState<ObjetAvoir>("commission");
   const [assujetti, setAssujetti] = useState<string>("non");
   const [taux, setTaux] = useState<number>(20);
+  const [listeOuverte, setListeOuverte] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Liste des conseillers : SWR gère le chargement et le cache, sans effet.
-  const { data: conseillers = [], isLoading: loadingConseillers } = useSWR<
+  const { data: liste = [], isLoading: loadingConseillers } = useSWR<
     ConseillerLite[]
   >(open ? "/api/conseillers/get?includeInactifs=true" : null, fetchConseillers);
+
+  const conseillers = useMemo(
+    () =>
+      [...liste].sort((a, b) =>
+        nomAffiche(a).localeCompare(nomAffiche(b), "fr", { sensitivity: "base" })
+      ),
+    [liste]
+  );
 
   const conseillerChoisi = conseillers.find((c) => String(c.id) === userId);
 
@@ -183,24 +229,59 @@ export default function CreateAvoirDialog({
           {/* Conseiller */}
           <div className="flex flex-col space-y-2">
             <Label htmlFor="avoir-conseiller">Conseiller</Label>
-            <Select value={userId} onValueChange={handleConseillerChange}>
-              <SelectTrigger id="avoir-conseiller" className="w-full">
-                <SelectValue
-                  placeholder={
-                    loadingConseillers
-                      ? "Chargement…"
-                      : "Sélectionner un conseiller"
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent className="bg-white max-h-72">
-                {conseillers.map((c) => (
-                  <SelectItem key={c.id} value={String(c.id)}>
-                    {c.prenom} {c.nom}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Popover open={listeOuverte} onOpenChange={setListeOuverte}>
+              <PopoverTrigger asChild>
+                <Button
+                  id="avoir-conseiller"
+                  type="button"
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={listeOuverte}
+                  className={cn(
+                    "w-full justify-between font-normal",
+                    !conseillerChoisi && "text-muted-foreground"
+                  )}
+                >
+                  {conseillerChoisi
+                    ? nomAffiche(conseillerChoisi)
+                    : loadingConseillers
+                    ? "Chargement…"
+                    : "Rechercher un conseiller"}
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                className="w-[var(--radix-popover-trigger-width)] p-0 bg-white"
+                align="start"
+              >
+                <Command filter={filtrerConseiller}>
+                  <CommandInput placeholder="Taper un nom ou un prénom…" />
+                  <CommandList>
+                    <CommandEmpty>Aucun conseiller trouvé</CommandEmpty>
+                    <CommandGroup>
+                      {conseillers.map((c) => (
+                        <CommandItem
+                          key={c.id}
+                          value={`${nomAffiche(c)} ${c.prenom ?? ""} ${c.nom ?? ""}`}
+                          onSelect={() => {
+                            handleConseillerChange(String(c.id));
+                            setListeOuverte(false);
+                          }}
+                        >
+                          <Check
+                            className={cn(
+                              "mr-2 h-4 w-4",
+                              String(c.id) === userId ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          {nomAffiche(c)}
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
           </div>
 
           {/* Objet : décide de l'émetteur imprimé et du défaut de TVA */}

@@ -1,5 +1,3 @@
-"use client";
-
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { FactureDetaillee } from "@/lib/types"; // Import du type de facture
 import { computeMontantsFacture } from "@/utils/montantsFacture";
@@ -175,7 +173,9 @@ export default function FactureCommission({
           <View style={styles.tableRow}>
             <Text style={styles.tableCell}>
               Date de signature de l&apos;acte :{" "}
-              {new Date(facture.date_signature).toLocaleDateString()}
+              {new Date(facture.date_signature).toLocaleDateString("fr-FR", {
+                timeZone: "Europe/Paris",
+              })}
             </Text>
           </View>
 
